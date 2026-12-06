@@ -22,11 +22,20 @@ Plan QA for the complete outcome, including how changes from different WORKERs w
 - Default harness: `codex`
 - Default WORKER model and effort: `gpt-6.2-sol` with `high` effort
 - Default external reviewer: `opencode` with `opencode-go/deepseek-v4.1-flash`
-- Default multiplexer: `herdr`
+- Default multiplexers: `herdr` (TUI) and `hc`/herdr-core;
 
-Follow the operator's tool and effort choices. When varying effort by task, use low for mechanical work, medium for routine research or review, and high or xhigh for complex work. With another multiplexer, use its commands to find, start, contact and check a WORKER. Put its actual reporting command in the brief.
+Follow the operator's tool and effort choices. When varying effort by task, use low for mechanical work, medium for routine research or review, and high or xhigh for complex work. With either multiplexer, or another one, use its commands to find, start, contact and check a WORKER. Put its actual reporting command in the brief.
 
-### Herdr
+### Multiplexers
+
+Two independent products share the name Herdr. Use the one that hosts the current session and do not mix their commands, addresses or state.
+
+- **Herdr (TUI).** The terminal multiplexer: `herdr`, config in `~/.config/herdr`. A session has `HERDR_ENV=1`. It finds, starts, splits and addresses panes directly.
+- **Herdr Core.** Persistent terminals and agents: `hc` (the `herdr-core` binary), config in `~/.config/herdr-core`. A session has `$HC_TERMINAL_ID` set. It runs and steers programs but does not arrange panes; the `herdr-app` window does that.
+
+Both provide the same coordination primitives: find the WORKER, start it, send it a message, check it and receive its reports. Put the host's address and send command in the brief.
+
+#### Herdr (TUI)
 
 Use the Herdr skill and installed CLI help inside a session with `HERDR_ENV=1`.
 
@@ -41,16 +50,38 @@ Use the Herdr skill and installed CLI help inside a session with `HERDR_ENV=1`.
 
 - **Missing START.** Long multiline prompts can fail despite an `agent_prompted` response. Inspect the same pane with `herdr agent get`. If delivery failed, resend the one-line dispatch there. Use `herdr agent read` if alternate-screen output leaves a pane read empty.
 - **Group changes.** Workspace and pane IDs are group-scoped. Removing a group can delete its worktree checkouts while leaving the branches. Run `herdr workspace list`, resolve fresh pane IDs, recover missing checkouts from surviving branches and restart affected agents in the returned panes. If the MASTER's address changed, give its WORKERs the new reporting command.
-
 - **Reviewer pane.** For an independent review, open a sibling pane in the WORKER's worktree. Use `right` or `down` for the split and run the reviewer in the returned pane:
 
   ```sh
   herdr pane split --pane '<WORKER-pane>' --direction right --cwd '<WORKER-worktree>' --no-focus
   ```
 
+#### Herdr Core (hc)
+
+Use the `herdr-core` skill (`hc --skill`) and `hc <command> --help`. Check `hc templates` for a ready-made role before writing a long command.
+
+- **Addressing.** `$HC_TERMINAL_ID` is your own address. List terminals, including finished ones, with `hc ls --all --json`; addresses are `t7`, a name, or `machine/t7`. Prefer the terminal ID over a reused name.
+- **Worktrees.** `hc` does not manage worktrees. Create one in the MASTER checkout with `git worktree add <path> -b codex/<ticket-or-task> <base>`, then start the harness there with `hc run --bg --cwd <path>`.
+- **Dispatch.** Start a new WORKER with `hc run --bg --name task-123 --cwd <WORKER-worktree> <harness>` and keep the `address` it returns; terminal names use lowercase letters, digits, `-` and `_`. Send Annex B with `hc send <WORKER> '<completed dispatch message>'`. Add `--outlive-parent` only when the WORKER must survive the MASTER's terminal. Do not block on the send.
+- **Reports.** Copy a ready-to-run START command into each brief with the MASTER's terminal address and the assigned task ID. For example, if the MASTER is `t1` and the WORKER is `TASK-123`:
+
+  ```sh
+  hc send t1 'TASK-123: START — Worktree /worktrees/TASK-123 at 2ac74e1.'
+  ```
+
+- **Missing START.** `hc send` waits for an unfinished human draft, but a blocked prompt can still swallow text. Check the same terminal with `hc get <WORKER>` and `hc read <WORKER> --lines 50`. If delivery failed, resend the one-line dispatch. Use `--force` only to answer a prompt that is actually blocking.
+- **State changes.** `hc ls --all --json` reports `state` (`live`, `finished`) and `status` (`idle`, `working`, `blocked`, `error`). `hc read` shows output; `hc wait <WORKER>` returns when it stops working or messages you. If the MASTER's address changed, give its WORKERs the new reporting command.
+- **Reviewer terminal.** For an independent review, start a sibling terminal in the WORKER's worktree and run the reviewer there:
+
+  ```sh
+  hc run --bg --name review-task-123 --cwd '<WORKER-worktree>' <reviewer command>
+  ```
+
+- **Lifecycle.** `hc kill <WORKER>` ends its program and `hc rm <WORKER>` removes a finished terminal. Use `hc machine ls` and `hc run --on <machine>` for another machine; its address is `machine/t7`.
+
 ### Independent reviews
 
-Run OpenCode in the WORKER's worktree, preferably in a sibling pane of the working agent. Supply the configured reviewer model, the actual base and head commits, the review scope and an absolute report path in the shared task directory:
+Run OpenCode in the WORKER's worktree, preferably in a sibling pane or terminal of the working agent. Supply the configured reviewer model, the actual base and head commits, the review scope and an absolute report path in the shared task directory:
 
 ```sh
 opencode run --standalone --model '<configured reviewer model>' \
@@ -94,13 +125,13 @@ For work you direct, check each record before dispatch, at pickup, on material c
 
 ### Dispatch and stay in contact
 
-Use the multiplexer in [Tooling](#tooling) to find the existing WORKER before starting another. For a new task, start the configured harness in an isolated `codex/<ticket-or-task>` worktree from current remote main or the approved stack parent. Preserve shared and dirty checkouts.
+Use the multiplexer in [Multiplexers](#multiplexers) to find the existing WORKER before starting another. For a new task, start the configured harness in an isolated `codex/<ticket-or-task>` worktree from current remote main or the approved stack parent. Preserve shared and dirty checkouts.
 
 Send related bugs, scope changes and review feedback to the WORKER that implemented the feature while that session is available, including after merge. For a post-merge fix, give the same WORKER a new branch from the current base.
 
 For each delegated assignment, including Linear work, create `.temp/tasks/<task-id>/` in the MASTER checkout. Keep `.temp/tasks/` Git-ignored, using the repository's local Git excludes if needed. Use the full assigned ID, including any WORKER suffix. Give both agents the absolute path to this one directory.
 
-Write `<task-id>-brief.md` there using [Annex A](#annex-a-worker-brief). Fill in your return address and the reporting command from [Tooling](#tooling), with the actual task ID, worktree, base revision and next checkpoint. Give the WORKER its authority and finish condition. Name the source: link the Linear ticket, give the absolute path to an existing local record, or write the full assignment from your conversation into the brief. Include decisions the WORKER cannot get from the source. Keep the reporting rules in every brief. Include the task-record and PR sections only when they apply.
+Write `<task-id>-brief.md` there using [Annex A](#annex-a-worker-brief). Fill in your return address and the reporting command from [Multiplexers](#multiplexers), with the actual task ID, worktree, base revision and next checkpoint. Give the WORKER its authority and finish condition. Name the source: link the Linear ticket, give the absolute path to an existing local record, or write the full assignment from your conversation into the brief. Include decisions the WORKER cannot get from the source. Keep the reporting rules in every brief. Include the task-record and PR sections only when they apply.
 
 Send the WORKER the one-line [dispatch message](#annex-b-dispatch-message). Substitute its task ID, the absolute brief path and the same MASTER address used in the reporting command. You maintain the brief. When instructions change, update it and message the WORKER with the decision and path. The WORKER owns the rest of its task directory. Keep shared files available after retiring the WORKER so links in its reports still work.
 
@@ -198,7 +229,7 @@ After `TAKEOVER`, work directly with the operator. Send the MASTER `DONE` when t
 ### REPORT command
 
 ```sh
-# MASTER: Replace this block with one ready-to-run command before dispatch. Use the example in Tooling and fill in every placeholder.
+# MASTER: Replace this block with one ready-to-run command before dispatch. Use the example in Multiplexers and fill in every placeholder.
 <send command> <MASTER address> '<task-id>: START — Worktree <absolute path> at <revision>.'
 ```
 
@@ -220,5 +251,5 @@ While remote PR review is running, keep the published PR head and body stable so
 # Annex B: Dispatch message
 
 ```text
-MASTER: You are TASK-123, the implementer for this task. Read <absolute path to the brief> in full and start work immediately. Report to <MASTER-pane> as instructed in the brief.
+MASTER: You are TASK-123, the implementer for this task. Read <absolute path to the brief> in full and start work immediately. Report to <MASTER-address> as instructed in the brief.
 ```
