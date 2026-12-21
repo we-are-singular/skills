@@ -100,6 +100,16 @@ Use for recapping the pull requests a person authored, from a single stand-up da
 
 The skill emphasizes authored work only, actor-level attribution over bare update timestamps so another person's merge is not reported as yours, verified timestamps over search summaries, lazy metadata hydration for candidate PRs, tracker items only where they add what PRs do not, theme grouping over day-by-day narration on long ranges, and read-only access.
 
+### Git PR Artifact
+
+```bash
+npx skills add we-are-singular/skills --skill git-pr-artifact
+```
+
+Use for publishing a report, proof of work, screenshots or a self-contained HTML page to a pull request's Artifacts tab through the `gh pr-artifact` extension. Covers PR discovery, extension install, `./` image paths and `--attach` flags, republishing under the same name, and checking that every image link resolved to a GitHub upload.
+
+The skill keeps the artifact on the PR and out of the repo, its branches and the PR body. It deletes artifacts only when asked.
+
 ## Plugins
 
 Add the marketplace once in Claude Code:
