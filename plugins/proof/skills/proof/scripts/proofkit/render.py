@@ -26,8 +26,12 @@ def _evidence(folder, item):
     if item["kind"] == "command":
         lines = (folder / path).read_text().splitlines()
         cut = lines[-TAIL_LINES:]
-        note = f"exit {item['exit']}" + (f", last {TAIL_LINES} lines, full output in `{path}`" if len(lines) > TAIL_LINES else "")
-        return "```\n" + "\n".join(cut) + f"\n```\n_{note}_"
+        # A zero exit is the expected case and adds noise, so only a failure gets a note.
+        notes = [f"exit {item['exit']}"] if item["exit"] != 0 else []
+        if len(lines) > TAIL_LINES:
+            notes.append(f"last {TAIL_LINES} lines, full output in `{path}`")
+        block = "```\n" + "\n".join(cut) + "\n```"
+        return block + (f"\n_{', '.join(notes)}_" if notes else "")
     if Path(path).suffix.lower() in IMAGE_SUFFIXES:
         return f"![{item['caption']}]({path})"
     return f"[{Path(path).name}]({path})"
